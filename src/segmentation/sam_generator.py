@@ -34,7 +34,7 @@ class Segmenter:
             min_mask_region_area=min_mask_region_area
         )
 
-    def mask_generation(self, image):
+    def mask_generation(self, image, pixel_area_m2=None):
         retval = list()
         gc.collect()
         cv2_image = pil_to_cv2(image)
@@ -43,6 +43,7 @@ class Segmenter:
         f = MaskFeaturing(self.conf)
         for i, mask in enumerate(masks):
             id = {'id': i}
+            mask['pixel_area_m2'] = pixel_area_m2
             properties = f.evaluation(mask)
             properties = {**properties, **id}
             retval.append({**mask, **properties})

@@ -5,12 +5,15 @@ from typing import List
 from PIL import Image
 import cv2, numpy as np
 import pickle
+from src.preprocessing.image_loader import load_images, parse_date, sort_key
 from src.utils.utils import cv2_to_pil, pil_to_cv2
 
 class State:
     def __init__(self, conf, base_folder: str):
+        self.base_folder = base_folder
         self.save_flag = conf.get('save_images')
         self.filetype = conf.get('imagetype')
+        self.sensors = conf.get('sensors')
         self.input_directory = base_folder + '/' + conf.get('imagefolder')
         self.cropped_directory = base_folder + '/' + conf.get('croppedfolder')
         self.splitting_directory = base_folder + '/' + conf.get('splittedfolder')
@@ -21,16 +24,33 @@ class State:
         self.clean()
 
     def clean(self):
-        filenames = list(os.listdir(self.input_directory))
-        filenames = list(filter(lambda x: x.lower().endswith((self.filetype)), filenames))
+        loaded = load_images(self.input_directory, self.filetype, self.sensors)
         self.images = dict()
-        for filename in filenames:
-            image_name = os.path.basename(filename).split('.')[0]
+        for image_name, item in loaded.items():
             self.images[image_name] = {}
-            image_path = os.path.join(self.input_directory,filename)
-            image = Image.open(image_path)
-            self.images[image_name]['original'] = image
+            self.images[image_name]['original'] = item['image']
+            self.images[image_name]['meta'] = item['meta']
             self.images[image_name]['masks'] = {}
+
+    def get_meta(self, image_name: str) -> dict:
+        return self.images[image_name].get('meta') or dict()
+
+    def set_pixel_size(self, image_name: str, size):
+        self.images[image_name]['pixel_size'] = size
+
+    def get_pixel_size(self, image_name: str):
+        """Metres per pixel (x, y) of the cropped image; None if unknown."""
+        return self.images[image_name].get('pixel_size')
+
+    def get_sensor(self, image_name: str):
+        return self.get_meta(image_name).get('sensor')
+
+    def get_date(self, image_name: str):
+        return self.get_meta(image_name).get('date') or parse_date(image_name)
+
+    def sort_images(self):
+        ordered = sorted(self.images.items(), key=lambda x: sort_key(x[0], x[1].get('meta')))
+        self.images = dict(ordered)
 
     def make_overall_image(self, image_name, masks, channel):
         blended = None
@@ -69,12 +89,16 @@ class State:
     def get_masks(self, image_name: str, channels: List[str]) -> dict():
         retval = dict()
         for channel in channels:
+            if channel not in self.images[image_name]['masks']:
+                raise ValueError(f"image {image_name} has no masks for channel '{channel}': "
+                                 "run the operation that produces them first")
             retval[channel] = self.images[image_name]['masks'][channel]['singles']
         return retval
 
     def get_image_shape(self, image_name):
-        image = self.images[image_name]['original']
-        return image.shape
+        """Height and width of the image the masks refer to (cropped and scaled)."""
+        width, height = self.images[image_name]['cropped'].size
+        return height, width
 
     def add_original(self, image_name, image):
         self.images[image_name]['cropped'] = image
@@ -104,13 +128,15 @@ class State:
         self.save_image_and_log(mask_pillow, self.mask_directory, filename)
 
     def add_masks(self, image_name, masks, channel):
+        self.images[image_name]['masks'][channel] = {'singles': list(), 'merged': None}
         for mask in masks:
             self.add_mask(image_name, mask, channel)
         merged = self.make_overall_image(image_name, masks, channel)
         self.images[image_name]['masks'][channel]['merged'] = merged
-        merged_pillow = cv2_to_pil(merged)
-        filename = f"{image_name}_{channel}_mergedmasks.png"
-        self.save_image_and_log(merged_pillow, self.mask_directory, filename)
+        if merged is not None:
+            merged_pillow = cv2_to_pil(merged)
+            filename = f"{image_name}_{channel}_mergedmasks.png"
+            self.save_image_and_log(merged_pillow, self.mask_directory, filename)
 
     def save_image_and_log(self, image, directory, filename):
         if self.save_flag:
@@ -132,9 +158,15 @@ class State:
         check = glob.glob(pattern)
         return check
 
+    def processed_images(self):
+        """Names of the images whose build step has been completed."""
+        if not os.path.isdir(self.pickle):
+            return []
+        return [os.path.splitext(f)[0] for f in os.listdir(self.pickle) if f.endswith(('.pkl', '.pickle'))]
+
     def load_pickle(self):
         self.images = dict()
-        filenames = list(os.listdir(self.pickle))
+        filenames = list(os.listdir(self.pickle)) if os.path.isdir(self.pickle) else []
         for filename in filenames:
             if not filename.endswith(('.pkl', '.pickle')):
                 continue
@@ -143,10 +175,12 @@ class State:
             with open(input_path, "rb") as f:
                 temp = pickle.load(f)
                 self.images[image_name] = temp
+        self.sort_images()
 
     def add_fusion(self, merged_masks, image, image_filename, channel):
         width, height = image.size
         merged_mask = np.zeros((height, width), dtype=bool)
+        self.images[image_filename]['masks'][channel] = {'singles': list(), 'merged': None}
         for mask in merged_masks:
             self.add_mask(image_filename, mask, channel)
             merged_mask = np.logical_or(merged_mask, mask['segmentation'])

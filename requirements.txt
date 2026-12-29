@@ -1,10 +1,16 @@
+# Python >= 3.10
 numpy==2.0.1
 opencv-python~=4.11.0.86
 pillow==9.5.0
-segment_anything==1.0
+segment-anything~=1.0
 torch==2.6.0
 torchvision==0.21.0
 requests~=2.32.3
-segment-anything~=1.0
+pandas~=2.3
+rasterio~=1.4
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2.0
+# used by the notebooks in legacy/
 matplotlib~=3.10.0
 ipython~=8.35.0

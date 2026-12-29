@@ -1,5 +1,5 @@
 from src.utils.configuration import Configuration
-import shutil, os, getpass, socket, numpy as np, cv2, requests
+import shutil, os, numpy as np, cv2, requests
 import rasterio
 import numpy as np
 from PIL import Image
@@ -25,41 +25,28 @@ def adjust_coordinate_rectangle(points):
     y_min, y_max = min(y_coords), max(y_coords)
     return x_min, x_max, y_min, y_max
 
+def _send_ntfy(topic, message):
+    """Posts a notification to the ntfy.sh topic of the configuration, if any.
+    The message holds no information on the user or on the machine."""
+    if not topic:
+        return
+    try:
+        response = requests.post(f"https://ntfy.sh/{topic}", data=message.encode('utf-8'), timeout=10)
+        if response.status_code == 200:
+            print(f"Notification sent to topic '{topic}'.")
+        else:
+            print(f"Failed to send notification: {response.text}")
+    except requests.RequestException as e:
+        print(f"Failed to send notification: {e}")
+
 def send_ntfy_notification(topic):
-    url = f"https://ntfy.sh/{topic}"
-    username = getpass.getuser()
-    hostname = socket.gethostname()
-    project = "mat4pat"
-    message = f"{project}: completed by {username} on {hostname}!!"
-    response = requests.post(url, data=message.encode('utf-8'))
-    if response.status_code == 200:
-        print(f"Notification sent to topic '{topic}'.")
-    else:
-        print(f"Failed to send notification: {response.text}")
+    _send_ntfy(topic, "SILVIA: step completed")
 
 def send_ntfy_error(topic, image_name, error):
-    url = f"https://ntfy.sh/{topic}"
-    username = getpass.getuser()
-    hostname = socket.gethostname()
-    project = "sud4vup"
-    message = f"{project}: error by {username} on {hostname} on image {image_name}: {error}!!"
-    response = requests.post(url, data=message.encode('utf-8'))
-    if response.status_code == 200:
-        print(f"Notification sent to topic '{topic}'.")
-    else:
-        print(f"Failed to send notification: {response.text}")
+    _send_ntfy(topic, f"SILVIA: error on image {image_name}: {error}")
 
 def send_ntfy_warning(topic, image_name, error):
-    url = f"https://ntfy.sh/{topic}"
-    username = getpass.getuser()
-    hostname = socket.gethostname()
-    project = "sud4vup"
-    message = f"{project}: warning by {username} on {hostname} on image {image_name}: {error}!!"
-    response = requests.post(url, data=message.encode('utf-8'))
-    if response.status_code == 200:
-        print(f"Notification sent to topic '{topic}'.")
-    else:
-        print(f"Failed to send notification: {response.text}")
+    _send_ntfy(topic, f"SILVIA: warning on image {image_name}: {error}")
 
 
 class FileCleaner():
@@ -72,13 +59,12 @@ class FileCleaner():
         self.conf = conf
 
     def clean(self):
-        configuration = Configuration()
         for folder_kind in FileCleaner.folder_register.keys():
             flag_name, folder_names = FileCleaner.folder_register[folder_kind]
             flag = self.conf.get(flag_name)
             if flag:
                 for folder_name in folder_names:
-                    folder = configuration.get(folder_name)
+                    folder = self.conf.get(folder_name)
                     shutil.rmtree(folder)
                     os.makedirs(folder)
 

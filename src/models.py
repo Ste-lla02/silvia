@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 class Analysis(BaseModel):
     experimentname: str
-    files: List[str]
+    files: List[str] = []
+    operation: str = 'full'
     configuration: str
 
     @field_validator('configuration', mode='before')

@@ -1,5 +1,4 @@
 from src.segmentation.mask_evaluation import *
-from src.utils.configuration import Configuration
 from src.utils.utils import leq, geq
 
 class MaskFeaturing:
@@ -38,11 +37,12 @@ class MaskFeaturing:
 
     def single_evaluation(self, mask: dict, filter: str) -> float:
         property, funct, _, _ = MaskFeaturing.mapping[filter]
-        value = funct(mask)
+        value = funct(mask, self.configuration)
         return property, value
 
     def evaluation(self, mask: dict) -> dict:
-        retval = dict()
+        # shape descriptors are always computed: the analysis reports them
+        retval = {'roundness': compute_roundness(mask), 'eccentricity': compute_eccentricity(mask)}
         filters = self.configuration.get('filters')
         for filter in filters:
             property, value = self.single_evaluation(mask, filter)
