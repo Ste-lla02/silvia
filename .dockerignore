@@ -1,0 +1,11 @@
+.git
+.gitignore
+.idea
+.venv
+__pycache__
+**/__pycache__
+**/.DS_Store
+models
+data
+legacy
+inputs/input_backup.json

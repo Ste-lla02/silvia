@@ -1,0 +1,28 @@
+# SILVIA reads the images of an experiment from the MongoDB Service
+# (https://github.com/stefanomarrone/mongodb_service) and stores its results there.
+# The MongoDB Service must be started first with its own "docker compose up -d": SILVIA joins its network.
+services:
+  silvia:
+    build: .
+    image: silvia
+    restart: unless-stopped
+    # run as the host user, to own the files in ./data and ./models
+    user: "${SILVIA_UID:-1000}:${SILVIA_GID:-1000}"
+    environment:
+      MONGODB_ADDRESS: ${MONGODB_ADDRESS:-mongodb-service}
+      MONGODB_PORT: ${MONGODB_PORT:-1812}
+    ports:
+      # SILVIA has no authentication: by default it is reachable from this machine only.
+      - "${SILVIA_BIND:-127.0.0.1}:${SILVIA_PORT:-1814}:1814"
+    volumes:
+      # SAM checkpoints: downloaded here at the first run (about 2.4 GB for vit_h)
+      - ./models:/app/models
+      # working folders of the experiments (the "basefolder" of the configuration)
+      - ./data:/app/data
+    networks:
+      - mongodb
+
+networks:
+  mongodb:
+    external: true
+    name: ${MONGODB_NETWORK:-mongodb_service_default}

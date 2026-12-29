@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+
+# SAM checkpoints (downloaded at the first run)
+models/
+
+# working folders of the experiments
+data/
